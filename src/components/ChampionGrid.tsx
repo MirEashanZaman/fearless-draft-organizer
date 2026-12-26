@@ -41,9 +41,9 @@ export function ChampionGrid() {
     return set;
   }, [currentGame]);
 
-  const lockedIds = getLockedChampionIds(currentGameIndex, activeAction?.side);
-
-  const fearlessLockedSet = useMemo(() => new Set(lockedIds), [lockedIds]);
+  const fearlessLockedSet = new Set(
+    getLockedChampionIds(currentGameIndex, activeAction?.side)
+  );
 
   const filteredChampions = useMemo(() => {
     const normalized = query.trim().toLowerCase();
@@ -77,45 +77,45 @@ export function ChampionGrid() {
     (champ) => !isTileDisabled(getTileStatus(champ.id))
   ).length;
 
-  const activeHoverRing =
+  const activeHoverBorder =
     activeAction?.side === 'RED'
-      ? 'hover:border-red-400/80 hover:ring-1 hover:ring-red-400/40'
-      : 'hover:border-blue-400/80 hover:ring-1 hover:ring-blue-400/40';
+      ? 'hover:border-red-400/80'
+      : 'hover:border-blue-400/80';
 
   return (
-    <section className="rounded-xl border border-slate-800/90 bg-[#0c1018] shadow-2xl">
-      <div className="flex flex-col gap-3 border-b border-slate-800/90 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1 sm:max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+    <section className="rounded-xl border border-zinc-800/90 bg-[#10131a]">
+      <div className="flex flex-col gap-2 border-b border-zinc-800/90 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative min-w-0 flex-1 sm:max-w-xs">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-500" />
           <input
             type="text"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search champion..."
-            className="w-full rounded-md border border-slate-800 bg-[#07090e] py-2 pl-9 pr-8 text-sm text-slate-100 placeholder:text-slate-500 focus:border-slate-600 focus:outline-none"
+            placeholder="Search champion"
+            className="w-full rounded-md border border-zinc-800 bg-[#090b0f] py-1.5 pl-8 pr-7 text-xs text-zinc-100 placeholder:text-zinc-500 focus:border-zinc-600 focus:outline-none"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
               aria-label="Clear search"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-300"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1 overflow-x-auto pb-0.5 sm:pb-0">
           {ROLE_FILTERS.map((role) => (
             <button
               key={role}
               type="button"
               onClick={() => setRoleFilter(role)}
-              className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+              className={`shrink-0 rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
                 roleFilter === role
-                  ? 'bg-slate-200 text-slate-950'
-                  : 'border border-slate-800 bg-slate-900/70 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                  ? 'bg-zinc-100 text-zinc-950'
+                  : 'border border-zinc-800 bg-zinc-900/70 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200'
               }`}
             >
               {role}
@@ -124,33 +124,33 @@ export function ChampionGrid() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/70 bg-[#090d14] px-4 py-2 text-[11px] text-slate-400">
-        <span>
-          Showing <strong className="text-slate-200">{filteredChampions.length}</strong>{' '}
-          champions · <strong className="text-slate-200">{availableCount}</strong>{' '}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800/70 bg-[#0c0f15] px-3 py-1.5 text-[11px] text-zinc-400">
+        <span className="tabular-nums">
+          <strong className="font-mono text-zinc-200">{availableCount}</strong> of{' '}
+          <strong className="font-mono text-zinc-200">{filteredChampions.length}</strong>{' '}
           selectable
         </span>
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-emerald-400" />
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
             Available
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-red-500" />
+            <span className="h-1.5 w-1.5 rounded-full bg-red-500" />
             Banned
           </span>
           <span className="inline-flex items-center gap-1">
-            <span className="h-2 w-2 rounded-full bg-blue-400" />
+            <span className="h-1.5 w-1.5 rounded-full bg-blue-400" />
             Picked
           </span>
-          <span className="inline-flex items-center gap-1 text-amber-300/90">
+          <span className="inline-flex items-center gap-1 text-amber-300">
             <Lock className="h-3 w-3" />
-            Fearless Locked
+            Fearless locked
           </span>
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2 p-4 sm:grid-cols-5 md:grid-cols-6 lg:grid-cols-8 xl:grid-cols-9">
+      <div className="grid grid-cols-3 gap-2 p-3 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-9 xl:grid-cols-10">
         {filteredChampions.map((champion) => {
           const status = getTileStatus(champion.id);
           const disabled = isTileDisabled(status);
@@ -160,30 +160,29 @@ export function ChampionGrid() {
               key={champion.id}
               type="button"
               disabled={disabled}
-              whileHover={disabled ? undefined : { y: -2 }}
               whileTap={disabled ? undefined : { scale: 0.97 }}
               onClick={() => selectChampion(champion.id)}
-              className={`group relative flex flex-col overflow-hidden rounded-lg border text-left transition ${
+              className={`group relative flex min-w-0 flex-col overflow-hidden rounded-lg border text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400 ${
                 status === 'AVAILABLE'
-                  ? `border-slate-800 bg-[#0f1522] ${activeHoverRing}`
+                  ? `border-zinc-800 bg-[#141821] ${activeHoverBorder}`
                   : status === 'FEARLESS_LOCKED'
                     ? disabled
-                      ? 'cursor-not-allowed border-amber-500/30 bg-[#12110e]'
-                      : `border-amber-500/45 bg-[#16130d] ${activeHoverRing}`
+                      ? 'cursor-not-allowed border-amber-500/25 bg-[#14120e]'
+                      : `border-amber-500/40 bg-[#17140e] ${activeHoverBorder}`
                     : status === 'BANNED'
-                      ? 'cursor-not-allowed border-red-900/60 bg-[#140b0e]'
-                      : 'cursor-not-allowed border-blue-900/60 bg-[#0b111d]'
+                      ? 'cursor-not-allowed border-red-900/50 bg-[#140d10]'
+                      : 'cursor-not-allowed border-blue-900/50 bg-[#0d121c]'
               }`}
             >
-              <div className="relative aspect-square w-full overflow-hidden bg-slate-950">
+              <div className="relative aspect-square w-full overflow-hidden bg-zinc-950">
                 <img
                   src={champion.imageUrl}
                   alt={champion.name}
                   loading="lazy"
                   decoding="async"
-                  className={`h-full w-full object-cover transition duration-200 ${
+                  className={`h-full w-full object-cover transition-opacity ${
                     status === 'AVAILABLE'
-                      ? 'group-hover:scale-105'
+                      ? 'opacity-100'
                       : status === 'FEARLESS_LOCKED'
                         ? 'grayscale opacity-35'
                         : 'grayscale opacity-25'
@@ -191,43 +190,46 @@ export function ChampionGrid() {
                 />
 
                 {status === 'FEARLESS_LOCKED' && (
-                  <span className="absolute right-1.5 top-1.5 inline-flex items-center gap-0.5 rounded bg-amber-950/90 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 ring-1 ring-amber-500/50">
+                  <span
+                    aria-label="Fearless locked"
+                    className="absolute right-1 top-1 inline-flex items-center rounded bg-amber-950/90 p-1 text-amber-300 ring-1 ring-amber-500/45"
+                  >
                     <Lock className="h-2.5 w-2.5" />
                   </span>
                 )}
 
                 {status === 'BANNED' && (
-                  <span className="absolute inset-0 flex items-center justify-center bg-red-950/35">
-                    <span className="inline-flex items-center gap-1 rounded bg-red-950/90 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-red-300 ring-1 ring-red-500/40">
+                  <span className="absolute inset-0 flex items-center justify-center bg-red-950/30">
+                    <span className="inline-flex items-center gap-0.5 rounded bg-red-950/90 px-1.5 py-0.5 text-[10px] font-medium text-red-200 ring-1 ring-red-500/40">
                       <Ban className="h-2.5 w-2.5" />
-                      BAN
+                      Ban
                     </span>
                   </span>
                 )}
 
                 {status === 'PICKED' && (
-                  <span className="absolute inset-0 flex items-center justify-center bg-blue-950/35">
-                    <span className="inline-flex items-center gap-1 rounded bg-blue-950/90 px-1.5 py-0.5 text-[10px] font-bold tracking-wider text-blue-200 ring-1 ring-blue-400/40">
+                  <span className="absolute inset-0 flex items-center justify-center bg-blue-950/30">
+                    <span className="inline-flex items-center gap-0.5 rounded bg-blue-950/90 px-1.5 py-0.5 text-[10px] font-medium text-blue-200 ring-1 ring-blue-400/40">
                       <Check className="h-2.5 w-2.5" />
-                      PICK
+                      Pick
                     </span>
                   </span>
                 )}
               </div>
 
-              <div className="px-2 py-1.5">
+              <div className="px-1.5 py-1">
                 <p
-                  className={`truncate text-xs font-semibold ${
+                  className={`truncate text-xs font-medium ${
                     status === 'AVAILABLE'
-                      ? 'text-slate-100'
+                      ? 'text-zinc-100'
                       : status === 'FEARLESS_LOCKED'
-                        ? 'text-amber-200/70'
-                        : 'text-slate-500'
+                        ? 'text-amber-200/75'
+                        : 'text-zinc-500'
                   }`}
                 >
                   {champion.name}
                 </p>
-                <p className="truncate text-[10px] text-slate-500">
+                <p className="truncate text-[10px] text-zinc-500">
                   {champion.roles.join(' / ')}
                 </p>
               </div>
@@ -237,8 +239,8 @@ export function ChampionGrid() {
       </div>
 
       {filteredChampions.length === 0 && (
-        <div className="px-4 pb-8 pt-2 text-center text-sm text-slate-500">
-          No champions match &ldquo;{query}&rdquo; in {roleFilter}.
+        <div className="px-4 pb-6 pt-2 text-center text-xs text-zinc-500">
+          No champions match &ldquo;{query}&rdquo; in {roleFilter}
         </div>
       )}
     </section>
