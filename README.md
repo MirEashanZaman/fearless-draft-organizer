@@ -59,7 +59,7 @@ npm install
 npm run dev
 ```
 
-Run the full verification suite (`npm test` runs all 6 Vitest regression tests):
+Run the full verification suite (`npm test` runs all 9 Vitest regression tests):
 
 ```bash
 npm test
@@ -74,7 +74,7 @@ This project was structured and hardened using an iterative AI-assisted engineer
 
 1. **Typed Core First:** Lock down domain types (`src/types/draft.ts`), static pro-play metadata (`src/data/champions.ts`), and Zustand state transitions (`src/store/useDraftStore.ts`) before building UI components.
 2. **Component Composition:** Wire presentation components directly to narrow Zustand selectors to minimize re-renders and keep draft state deterministic.
-3. **Audit & Regression Loop:** Enforce Fearless rules and JSON import invariants with Vitest unit tests (`src/store/useDraftStore.test.ts`), TypeScript strict checks, ESLint, and production Next.js builds on every pass.
+3. **Audit & Regression Loop:** Audited `src/store/useDraftStore.ts`, `src/types/draft.ts`, and `src/store/useDraftStore.test.ts` in WebStorm with Junie, expanding the Vitest suite to 9 regression tests covering `BAN_2`/`PICK_2` transitions, `Bo5 → Bo3` undo/redo restoration, exact `100 KB` multi-byte UTF-8 import boundaries, cross-slot duplicates, and prototype-key rejection alongside TypeScript strict checks, ESLint, and production Next.js builds.
 
 ## License
 
