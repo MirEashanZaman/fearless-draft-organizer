@@ -68,7 +68,7 @@ export function ChampionGrid() {
     if (!activeAction) return true;
     if (status === 'BANNED' || status === 'PICKED') return true;
     if (status === 'FEARLESS_LOCKED') {
-      return fearlessMode === 'HARD' || activeAction.type === 'PICK';
+      return activeAction.type === 'PICK';
     }
     return false;
   };
@@ -154,6 +154,8 @@ export function ChampionGrid() {
         {filteredChampions.map((champion) => {
           const status = getTileStatus(champion.id);
           const disabled = isTileDisabled(status);
+          const isBanPhasePickLocked =
+            status === 'FEARLESS_LOCKED' && activeAction?.type === 'BAN';
 
           return (
             <motion.button
@@ -162,13 +164,18 @@ export function ChampionGrid() {
               disabled={disabled}
               whileTap={disabled ? undefined : { scale: 0.97 }}
               onClick={() => selectChampion(champion.id)}
+              title={
+                isBanPhasePickLocked
+                  ? `${champion.name} — Locked for Pick (still bannable)`
+                  : undefined
+              }
               className={`group relative flex min-w-0 flex-col overflow-hidden rounded-lg border text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400 ${
                 status === 'AVAILABLE'
                   ? `border-zinc-800 bg-[#141821] ${activeHoverBorder}`
                   : status === 'FEARLESS_LOCKED'
                     ? disabled
                       ? 'cursor-not-allowed border-amber-500/25 bg-[#14120e]'
-                      : `border-amber-500/40 bg-[#17140e] ${activeHoverBorder}`
+                      : `border-amber-500/45 bg-[#141821] ${activeHoverBorder}`
                     : status === 'BANNED'
                       ? 'cursor-not-allowed border-red-900/50 bg-[#140d10]'
                       : 'cursor-not-allowed border-blue-900/50 bg-[#0d121c]'
@@ -181,7 +188,7 @@ export function ChampionGrid() {
                   loading="lazy"
                   decoding="async"
                   className={`h-full w-full object-cover transition-opacity ${
-                    status === 'AVAILABLE'
+                    status === 'AVAILABLE' || isBanPhasePickLocked
                       ? 'opacity-100'
                       : status === 'FEARLESS_LOCKED'
                         ? 'grayscale opacity-35'
@@ -189,12 +196,25 @@ export function ChampionGrid() {
                   }`}
                 />
 
-                {status === 'FEARLESS_LOCKED' && (
+                {status === 'FEARLESS_LOCKED' && isBanPhasePickLocked && (
                   <span
-                    aria-label="Fearless locked"
-                    className="absolute right-1 top-1 inline-flex items-center rounded bg-amber-950/90 p-1 text-amber-300 ring-1 ring-amber-500/45"
+                    aria-label="Locked for Pick"
+                    className="absolute right-1 top-1 inline-flex items-center gap-0.5 rounded bg-zinc-950/90 px-1 py-0.5 text-[9px] font-medium text-amber-300 ring-1 ring-amber-500/45"
                   >
                     <Lock className="h-2.5 w-2.5" />
+                    Pick
+                  </span>
+                )}
+
+                {status === 'FEARLESS_LOCKED' && !isBanPhasePickLocked && (
+                  <span
+                    aria-label="Fearless locked"
+                    className="absolute inset-0 flex items-center justify-center bg-amber-950/25"
+                  >
+                    <span className="inline-flex items-center gap-0.5 rounded bg-amber-950/90 px-1.5 py-0.5 text-[10px] font-medium text-amber-200 ring-1 ring-amber-500/50">
+                      <Lock className="h-2.5 w-2.5" />
+                      {fearlessMode === 'HARD' ? 'Locked' : 'Team lock'}
+                    </span>
                   </span>
                 )}
 
@@ -220,7 +240,7 @@ export function ChampionGrid() {
               <div className="px-1.5 py-1">
                 <p
                   className={`truncate text-xs font-medium ${
-                    status === 'AVAILABLE'
+                    status === 'AVAILABLE' || isBanPhasePickLocked
                       ? 'text-zinc-100'
                       : status === 'FEARLESS_LOCKED'
                         ? 'text-amber-200/75'
