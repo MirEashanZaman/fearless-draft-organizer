@@ -209,6 +209,30 @@ const sanitizeImportedSeries = (
       return { ok: false, error: `Notes must be a string in Game ${i + 1}` };
     }
 
+    for (const action of DRAFT_ORDER) {
+      const slotValue =
+        action.side === 'BLUE' && action.type === 'BAN'
+          ? blueBans.slots[action.slotIndex]
+          : action.side === 'RED' && action.type === 'BAN'
+            ? redBans.slots[action.slotIndex]
+            : action.side === 'BLUE' && action.type === 'PICK'
+              ? bluePicks.slots[action.slotIndex]
+              : redPicks.slots[action.slotIndex];
+
+      if (action.step < gameObj.stepIndex && slotValue === null) {
+        return {
+          ok: false,
+          error: `Game ${i + 1} has an empty slot before stepIndex at step ${action.step + 1}`,
+        };
+      }
+      if (action.step >= gameObj.stepIndex && slotValue !== null) {
+        return {
+          ok: false,
+          error: `Game ${i + 1} has a populated slot beyond stepIndex at step ${action.step + 1}`,
+        };
+      }
+    }
+
     sanitizedGames.push({
       blueBans: blueBans.slots,
       redBans: redBans.slots,
@@ -313,8 +337,7 @@ export const useDraftStore = create<DraftStoreState>()(
 
         const lockedIds = computeLockedChampionIds(state, state.currentGameIndex, action.side);
         const blockedByFearless =
-          (state.fearlessMode === 'HARD' || action.type === 'PICK') &&
-          lockedIds.includes(championId);
+          action.type === 'PICK' && lockedIds.includes(championId);
 
         if (blockedByFearless) {
           return false;
