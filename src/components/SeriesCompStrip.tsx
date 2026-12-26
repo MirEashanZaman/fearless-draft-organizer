@@ -3,14 +3,20 @@
 import { ChangeEvent, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Download,
   FileWarning,
   Layers,
   Upload,
+  Users,
 } from 'lucide-react';
+import { OpponentPoolPanel } from '@/components/OpponentPoolPanel';
 import { CHAMPION_BY_ID } from '@/data/champions';
+import { OPPONENT_POOLS } from '@/data/opponentPools';
+import { computeOpponentAttrition } from '@/lib/scoutingAttrition';
 import { useDraftStore } from '@/store/useDraftStore';
-import { DamageType } from '@/types/draft';
+import { DamageType, Side } from '@/types/draft';
 
 interface SideMetrics {
   counts: Record<DamageType, number>;
@@ -44,6 +50,9 @@ const computeSideMetrics = (picks: (string | null)[]): SideMetrics => {
 
 export function SeriesCompStrip() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [showOpponentPool, setShowOpponentPool] = useState(false);
+  const [selectedTeamId, setSelectedTeamId] = useState(OPPONENT_POOLS[0].id);
+  const [opponentSide, setOpponentSide] = useState<Side>('RED');
   const [feedback, setFeedback] = useState<{
     type: 'success' | 'error';
     message: string;
@@ -51,6 +60,7 @@ export function SeriesCompStrip() {
 
   const currentGameIndex = useDraftStore((state) => state.currentGameIndex);
   const games = useDraftStore((state) => state.games);
+  const fearlessMode = useDraftStore((state) => state.fearlessMode);
   const updateGameNotes = useDraftStore((state) => state.updateGameNotes);
   const loadDemoBo5Series = useDraftStore((state) => state.loadDemoBo5Series);
   const exportSeriesJson = useDraftStore((state) => state.exportSeriesJson);
@@ -65,6 +75,23 @@ export function SeriesCompStrip() {
   const redMetrics = useMemo(
     () => computeSideMetrics(currentGame ? currentGame.redPicks : []),
     [currentGame]
+  );
+
+  const activeProfile = useMemo(
+    () => OPPONENT_POOLS.find((team) => team.id === selectedTeamId) ?? OPPONENT_POOLS[0],
+    [selectedTeamId]
+  );
+
+  const opponentSummary = useMemo(
+    () =>
+      computeOpponentAttrition(
+        activeProfile,
+        { games },
+        currentGameIndex,
+        fearlessMode,
+        opponentSide
+      ),
+    [activeProfile, games, currentGameIndex, fearlessMode, opponentSide]
   );
 
   if (!currentGame) return null;
@@ -184,9 +211,32 @@ export function SeriesCompStrip() {
         </div>
 
         <div className="flex flex-col gap-2 lg:col-span-4">
-          <label htmlFor="coach-notes" className="text-xs font-medium text-[#a3a9b8]">
-            Game {currentGameIndex + 1} tactical notes
-          </label>
+          <div className="flex items-center justify-between gap-2">
+            <label htmlFor="coach-notes" className="text-xs font-medium text-[#a3a9b8]">
+              Game {currentGameIndex + 1} tactical notes
+            </label>
+            <button
+              type="button"
+              onClick={() => setShowOpponentPool((open) => !open)}
+              aria-expanded={showOpponentPool}
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium transition-colors ${
+                showOpponentPool
+                  ? 'border-white/[0.18] bg-[#1a1e28] text-[#eef0f5]'
+                  : 'border-white/[0.08] bg-[#0e1118] text-[#a3a9b8] hover:border-white/[0.16] hover:text-[#eef0f5]'
+              }`}
+            >
+              <Users className="h-3.5 w-3.5" strokeWidth={1.5} />
+              <span>Opponent pool</span>
+              <span className="font-mono text-[11px] text-[#7a8296] tabular-nums">
+                {opponentSummary.comfortRemaining}/{opponentSummary.comfortTotal}
+              </span>
+              {showOpponentPool ? (
+                <ChevronUp className="h-3.5 w-3.5" strokeWidth={1.5} />
+              ) : (
+                <ChevronDown className="h-3.5 w-3.5" strokeWidth={1.5} />
+              )}
+            </button>
+          </div>
           <textarea
             id="coach-notes"
             rows={2}
@@ -235,6 +285,15 @@ export function SeriesCompStrip() {
           </div>
         </div>
       </div>
+
+      {showOpponentPool && (
+        <OpponentPoolPanel
+          selectedTeamId={selectedTeamId}
+          onSelectTeamId={setSelectedTeamId}
+          opponentSide={opponentSide}
+          onSelectOpponentSide={setOpponentSide}
+        />
+      )}
 
       {feedback && (
         <div
