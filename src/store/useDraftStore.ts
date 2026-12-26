@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
+import { CHAMPION_BY_ID } from '@/data/champions';
 import {
   DRAFT_ORDER,
   FearlessMode,
@@ -11,6 +12,15 @@ import {
 
 const STORAGE_KEY = 'fearless-draft-organizer-series';
 const MAX_HISTORY = 50;
+const MAX_IMPORT_BYTES = 100 * 1024;
+const MAX_NOTES_LENGTH = 2000;
+
+export interface ImportSeriesResult {
+  ok: boolean;
+  error?: string;
+}
+
+const clampNotes = (notes: string): string => notes.slice(0, MAX_NOTES_LENGTH);
 
 const createEmptyGame = (notes = ''): GameState => ({
   blueBans: [null, null, null, null, null],
@@ -18,7 +28,7 @@ const createEmptyGame = (notes = ''): GameState => ({
   bluePicks: [null, null, null, null, null],
   redPicks: [null, null, null, null, null],
   stepIndex: 0,
-  notes,
+  notes: clampNotes(notes),
 });
 
 const getGameCount = (format: SeriesFormat): number => (format === 'Bo3' ? 3 : 5);
@@ -39,7 +49,7 @@ const cloneGame = (game: GameState): GameState => ({
   bluePicks: [...game.bluePicks],
   redPicks: [...game.redPicks],
   stepIndex: game.stepIndex,
-  notes: game.notes,
+  notes: clampNotes(game.notes),
 });
 
 const cloneSeries = (state: SeriesState): SeriesState => ({
@@ -94,45 +104,130 @@ const computeLockedChampionIds = (
   return Array.from(locked);
 };
 
-const isValidSlotArray = (value: unknown): value is (string | null)[] =>
-  Array.isArray(value) &&
-  value.length === 5 &&
-  value.every((item) => item === null || typeof item === 'string');
+const validateSlotArray = (
+  value: unknown,
+  seen: Set<string>,
+  label: string,
+  gameNumber: number
+): { ok: true; slots: (string | null)[] } | { ok: false; error: string } => {
+  if (!Array.isArray(value) || value.length !== 5) {
+    return {
+      ok: false,
+      error: `Game ${gameNumber} ${label} must be an array of 5 slots`,
+    };
+  }
 
-const isValidGameState = (value: unknown): value is GameState => {
-  if (!value || typeof value !== 'object') return false;
-  const candidate = value as Record<string, unknown>;
-  return (
-    isValidSlotArray(candidate.blueBans) &&
-    isValidSlotArray(candidate.redBans) &&
-    isValidSlotArray(candidate.bluePicks) &&
-    isValidSlotArray(candidate.redPicks) &&
-    typeof candidate.stepIndex === 'number' &&
-    Number.isInteger(candidate.stepIndex) &&
-    candidate.stepIndex >= 0 &&
-    candidate.stepIndex <= DRAFT_ORDER.length &&
-    typeof candidate.notes === 'string'
-  );
+  const slots: (string | null)[] = [];
+  for (const item of value) {
+    if (item === null) {
+      slots.push(null);
+      continue;
+    }
+    if (typeof item !== 'string' || !Object.hasOwn(CHAMPION_BY_ID, item)) {
+      return {
+        ok: false,
+        error: `Unknown champion ID in Game ${gameNumber} ${label}`,
+      };
+    }
+    if (seen.has(item)) {
+      return {
+        ok: false,
+        error: `Duplicate champion "${item}" in Game ${gameNumber}`,
+      };
+    }
+    seen.add(item);
+    slots.push(item);
+  }
+
+  return { ok: true, slots };
 };
 
-const isValidSeriesState = (value: unknown): value is SeriesState => {
-  if (!value || typeof value !== 'object') return false;
+const sanitizeImportedSeries = (
+  value: unknown
+): { ok: true; series: SeriesState } | { ok: false; error: string } => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return { ok: false, error: 'Root payload must be a JSON object' };
+  }
+
   const candidate = value as Record<string, unknown>;
-  if (candidate.format !== 'Bo3' && candidate.format !== 'Bo5') return false;
-  if (candidate.fearlessMode !== 'SOFT' && candidate.fearlessMode !== 'HARD') return false;
-  if (!Array.isArray(candidate.games)) return false;
+  if (candidate.format !== 'Bo3' && candidate.format !== 'Bo5') {
+    return { ok: false, error: 'Format must be Bo3 or Bo5' };
+  }
+  if (candidate.fearlessMode !== 'SOFT' && candidate.fearlessMode !== 'HARD') {
+    return { ok: false, error: 'Fearless mode must be SOFT or HARD' };
+  }
+
   const expectedLength = getGameCount(candidate.format);
-  if (candidate.games.length !== expectedLength) return false;
-  if (!candidate.games.every(isValidGameState)) return false;
+  if (!Array.isArray(candidate.games) || candidate.games.length !== expectedLength) {
+    return {
+      ok: false,
+      error: `Games array must contain ${expectedLength} entries for ${candidate.format}`,
+    };
+  }
+
   if (
     typeof candidate.currentGameIndex !== 'number' ||
     !Number.isInteger(candidate.currentGameIndex) ||
     candidate.currentGameIndex < 0 ||
     candidate.currentGameIndex >= expectedLength
   ) {
-    return false;
+    return { ok: false, error: 'Current game index is out of bounds' };
   }
-  return true;
+
+  const sanitizedGames: GameState[] = [];
+  for (let i = 0; i < candidate.games.length; i += 1) {
+    const rawGame = candidate.games[i];
+    if (!rawGame || typeof rawGame !== 'object' || Array.isArray(rawGame)) {
+      return { ok: false, error: `Game ${i + 1} must be an object` };
+    }
+
+    const gameObj = rawGame as Record<string, unknown>;
+    const seen = new Set<string>();
+
+    const blueBans = validateSlotArray(gameObj.blueBans, seen, 'blueBans', i + 1);
+    if (!blueBans.ok) return blueBans;
+
+    const redBans = validateSlotArray(gameObj.redBans, seen, 'redBans', i + 1);
+    if (!redBans.ok) return redBans;
+
+    const bluePicks = validateSlotArray(gameObj.bluePicks, seen, 'bluePicks', i + 1);
+    if (!bluePicks.ok) return bluePicks;
+
+    const redPicks = validateSlotArray(gameObj.redPicks, seen, 'redPicks', i + 1);
+    if (!redPicks.ok) return redPicks;
+
+    if (
+      typeof gameObj.stepIndex !== 'number' ||
+      !Number.isInteger(gameObj.stepIndex) ||
+      gameObj.stepIndex < 0 ||
+      gameObj.stepIndex > DRAFT_ORDER.length
+    ) {
+      return { ok: false, error: `Invalid stepIndex in Game ${i + 1}` };
+    }
+
+    if (typeof gameObj.notes !== 'string') {
+      return { ok: false, error: `Notes must be a string in Game ${i + 1}` };
+    }
+
+    sanitizedGames.push({
+      blueBans: blueBans.slots,
+      redBans: redBans.slots,
+      bluePicks: bluePicks.slots,
+      redPicks: redPicks.slots,
+      stepIndex: gameObj.stepIndex,
+      notes: clampNotes(gameObj.notes),
+    });
+  }
+
+  return {
+    ok: true,
+    series: {
+      format: candidate.format,
+      fearlessMode: candidate.fearlessMode,
+      currentGameIndex: candidate.currentGameIndex,
+      games: sanitizedGames,
+    },
+  };
 };
 
 const createDemoBo5Series = (): SeriesState => ({
@@ -164,7 +259,9 @@ const createDemoBo5Series = (): SeriesState => ({
       stepIndex: DRAFT_ORDER.length,
       notes: 'Game 3: Blue takes match point behind Jax side-lane pressure and Alistar peel.',
     },
-    createEmptyGame('Game 4: 30 champions locked under Hard Fearless. Watch remaining engage tanks.'),
+    createEmptyGame(
+      'Game 4: 30 champions locked under Hard Fearless. Watch remaining engage tanks.'
+    ),
     createEmptyGame('Game 5: Silver Scrapes decider.'),
   ],
 });
@@ -182,7 +279,7 @@ interface DraftStoreState extends SeriesState {
   updateGameNotes: (notes: string, gameIndex?: number) => void;
   getLockedChampionIds: (gameIndex?: number, side?: Side) => string[];
   exportSeriesJson: () => string;
-  importSeriesJson: (json: string) => boolean;
+  importSeriesJson: (json: string) => ImportSeriesResult;
   loadDemoBo5Series: () => void;
   resetGame: (gameIndex?: number) => void;
   resetSeries: () => void;
@@ -202,6 +299,8 @@ export const useDraftStore = create<DraftStoreState>()(
 
       selectChampion: (championId: string) => {
         const state = get();
+        if (!Object.hasOwn(CHAMPION_BY_ID, championId)) return false;
+
         const currentGame = state.games[state.currentGameIndex];
         if (!currentGame) return false;
 
@@ -319,8 +418,9 @@ export const useDraftStore = create<DraftStoreState>()(
         const targetIndex = gameIndex ?? state.currentGameIndex;
         if (targetIndex < 0 || targetIndex >= state.games.length) return;
 
+        const safeNotes = clampNotes(notes);
         const nextGames = state.games.map((game, index) =>
-          index === targetIndex ? { ...game, notes } : game
+          index === targetIndex ? { ...game, notes: safeNotes } : game
         );
         set({ games: nextGames });
       },
@@ -334,27 +434,40 @@ export const useDraftStore = create<DraftStoreState>()(
           format: state.format,
           fearlessMode: state.fearlessMode,
           currentGameIndex: state.currentGameIndex,
-          games: state.games,
+          games: state.games.map(cloneGame),
         };
         return JSON.stringify(payload, null, 2);
       },
 
-      importSeriesJson: (json: string) => {
-        try {
-          const parsed: unknown = JSON.parse(json);
-          if (!isValidSeriesState(parsed)) {
-            return false;
-          }
-          const state = get();
-          set({
-            ...cloneSeries(parsed),
-            past: pushPast(state.past, state),
-            future: [],
-          });
-          return true;
-        } catch {
-          return false;
+      importSeriesJson: (json: string): ImportSeriesResult => {
+        if (typeof json !== 'string') {
+          return { ok: false, error: 'Import payload must be a JSON string' };
         }
+
+        const byteLength = new TextEncoder().encode(json).length;
+        if (byteLength > MAX_IMPORT_BYTES) {
+          return { ok: false, error: 'Import rejected: file exceeds 100 KB limit' };
+        }
+
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(json);
+        } catch {
+          return { ok: false, error: 'Invalid JSON syntax' };
+        }
+
+        const validated = sanitizeImportedSeries(parsed);
+        if (!validated.ok) {
+          return { ok: false, error: validated.error };
+        }
+
+        const state = get();
+        set({
+          ...validated.series,
+          past: pushPast(state.past, state),
+          future: [],
+        });
+        return { ok: true };
       },
 
       loadDemoBo5Series: () => {
