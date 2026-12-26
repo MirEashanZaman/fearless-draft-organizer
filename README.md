@@ -1,36 +1,64 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Fearless Draft Organizer
 
-## Getting Started
+Standalone Bo3/Bo5 League of Legends Fearless Draft organizer built for coaches, analysts, and esports broadcast rooms.
 
-First, run the development server:
+**Live Demo:** [https://fearless-draft-organizer.vercel.app](https://fearless-draft-organizer.vercel.app)
+
+## Features
+
+- **20-Step Tournament Draft Order:** Authentic LoL esports draft flow (`Ban 1 → Pick 1 → Ban 2 → Pick 2`) with live active-slot highlighting and step tracking.
+- **SOFT & HARD Fearless Draft Rules:**
+  - **HARD Fearless (Global):** Champions picked by either team in prior games are locked from being picked again for both sides while remaining bannable.
+  - **SOFT Fearless (Team-Scoped):** Champions picked by a team in prior games are locked from being picked again by that same team while remaining available to ban or for the opponent to pick.
+- **Instant Champion Filtering:** Real-time search bar, role filter pills (`All`, `Top`, `Jg`, `Mid`, `Bot`, `Sup`), and clear visual states distinguishing Available, Banned, Picked, and Fearless Pick-Locked champions.
+- **Composition Balance & Coach Notes:** Live Blue vs. Red damage split (`AD`, `AP`, `Hybrid`, `Tank`), engage count, and per-game tactical notes persisted locally.
+- **1-Click Demo Bo5:** Jump directly to Game 4 of a realistic pro Bo5 series with 30 Fearless-locked champions already drafted across Games 1–3.
+- **Undo / Redo & JSON Portability:** Full history stack plus validated JSON series export and import.
+
+## Architecture
+
+- **Framework:** Next.js App Router (`src/app/page.tsx`, `src/app/layout.tsx`) with React 19 and TypeScript strict mode.
+- **State & Persistence:** Zustand (`src/store/useDraftStore.ts`) with `localStorage` persistence (`fearless-draft-organizer-series`), undo/redo snapshots, and pure Fearless lockout selectors.
+- **Domain Types & Static Data:**
+  - `src/types/draft.ts` — `Champion`, `DraftAction`, `GameState`, `SeriesState`, and the 20-step `DRAFT_ORDER`.
+  - `src/data/champions.ts` — 52 meta pro-play champions indexed by `CHAMPION_BY_ID`.
+- **Champion Assets:** Champion portraits load directly from **Riot Data Dragon CDN `14.24.1`** (`https://ddragon.leagueoflegends.com/cdn/14.24.1/img/champion/{Key}.png`).
+- **UI & Motion:** Modular components (`DraftBoard`, `ChampionGrid`, `SeriesCompStrip`) styled with Tailwind CSS v4 and subtle Framer Motion transitions.
+
+## Client-Side Security Model
+
+All draft state lives client-side in `localStorage` with zero backend attack surface. Imported JSON payloads are hardened in `importSeriesJson`:
+
+- Payloads larger than **100 KB** are rejected before `JSON.parse`.
+- Strict schema validation verifies `format` (`Bo3` / `Bo5`), `fearlessMode` (`SOFT` / `HARD`), `games` length, and in-bounds `currentGameIndex`.
+- Every ban and pick slot is validated against `CHAMPION_BY_ID`, rejecting unknown champion IDs and per-game duplicates.
+- Slot occupancy is verified against `DRAFT_ORDER.slice(0, stepIndex)` so empty slots before `stepIndex` or populated slots beyond `stepIndex` are rejected without mutating existing state.
+- Coach notes are clamped to **2000 characters**, and unexpected keys are stripped before committing to state or `localStorage`.
+
+## Local Development & Testing
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Run the full verification suite:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm test
+npx tsc --noEmit
+npm run lint
+npm run build
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## JetBrains AI Workflow
 
-## Learn More
+This project was structured and hardened using an iterative AI-assisted engineering workflow compatible with JetBrains IDEs (WebStorm / IntelliJ IDEA + JetBrains AI Assistant / Junie):
 
-To learn more about Next.js, take a look at the following resources:
+1. **Typed Core First:** Lock down domain types (`src/types/draft.ts`), static pro-play metadata (`src/data/champions.ts`), and Zustand state transitions (`src/store/useDraftStore.ts`) before building UI components.
+2. **Component Composition:** Wire presentation components directly to narrow Zustand selectors to minimize re-renders and keep draft state deterministic.
+3. **Audit & Regression Loop:** Enforce Fearless rules and JSON import invariants with Vitest unit tests (`src/store/useDraftStore.test.ts`), TypeScript strict checks, ESLint, and production Next.js builds on every pass.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## License
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+MIT — see [LICENSE](./LICENSE).
