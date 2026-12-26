@@ -17,6 +17,23 @@ Standalone Bo3/Bo5 League of Legends Fearless Draft organizer built for coaches,
 
 ## Architecture
 
+```text
+             Next.js Application
+                     |
+          +----------+----------+
+          |                     |
+      React UI             Zustand Store
+          |                     |
+   Draft Components       Draft Engine
+   Champion Grid          Fearless Rules
+   Composition            Undo / Redo
+   Tactical Notes          JSON Validation
+          |                     |
+          +----------+----------+
+                     |
+                 localStorage
+```
+
 - **Framework:** Next.js App Router (`src/app/page.tsx`, `src/app/layout.tsx`) with React 19 and TypeScript strict mode.
 - **State & Persistence:** Zustand (`src/store/useDraftStore.ts`) with `localStorage` persistence (`fearless-draft-organizer-series`), undo/redo snapshots, and pure Fearless lockout selectors.
 - **Domain Types & Static Data:**
@@ -42,7 +59,7 @@ npm install
 npm run dev
 ```
 
-Run the full verification suite:
+Run the full verification suite (`npm test` runs all 6 Vitest regression tests):
 
 ```bash
 npm test
