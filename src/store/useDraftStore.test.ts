@@ -212,4 +212,104 @@ describe('useDraftStore', () => {
     expect(useDraftStore.getState().games[3].notes).toHaveLength(2000);
     expect('unexpectedRoot' in useDraftStore.getState()).toBe(false);
   });
+
+  it('enforces BAN_2 ban availability and PICK_2 Fearless pick locks in HARD and SOFT modes', () => {
+    completeGameWithDistinctChampions(0);
+    const game1 = useDraftStore.getState().games[0];
+    const g1BanOnly = game1.blueBans[0] as string;
+    const g1BluePick3 = game1.bluePicks[3] as string;
+    const g1BluePick4 = game1.bluePicks[4] as string;
+    const g1RedPick3 = game1.redPicks[3] as string;
+    const g1RedPick4 = game1.redPicks[4] as string;
+
+    useDraftStore.getState().nextGame();
+
+    for (let i = 20; i < 32; i += 1) {
+      expect(useDraftStore.getState().selectChampion(CHAMPIONS[i].id)).toBe(true);
+    }
+    expect(useDraftStore.getState().games[1].stepIndex).toBe(12);
+
+    expect(useDraftStore.getState().selectChampion(g1BluePick3)).toBe(true);
+    expect(useDraftStore.getState().selectChampion(g1RedPick3)).toBe(true);
+    expect(useDraftStore.getState().selectChampion(CHAMPIONS[32].id)).toBe(true);
+    expect(useDraftStore.getState().selectChampion(CHAMPIONS[33].id)).toBe(true);
+    expect(useDraftStore.getState().games[1].stepIndex).toBe(16);
+
+    expect(useDraftStore.getState().selectChampion(g1BluePick4)).toBe(false);
+    expect(useDraftStore.getState().selectChampion(g1RedPick4)).toBe(false);
+    expect(useDraftStore.getState().selectChampion(g1BanOnly)).toBe(true);
+
+    useDraftStore.getState().setFearlessMode('SOFT');
+    expect(useDraftStore.getState().selectChampion(g1BluePick4)).toBe(false);
+    expect(useDraftStore.getState().selectChampion(g1RedPick4)).toBe(true);
+  });
+
+  it('restores Bo5 games, format, mode, and game index cleanly across undo and redo', () => {
+    useDraftStore.getState().setGameIndex(4);
+    expect(useDraftStore.getState().selectChampion(CHAMPIONS[0].id)).toBe(true);
+    expect(useDraftStore.getState().games[4].blueBans[0]).toBe(CHAMPIONS[0].id);
+
+    useDraftStore.getState().setFormat('Bo3');
+    expect(useDraftStore.getState().format).toBe('Bo3');
+    expect(useDraftStore.getState().games).toHaveLength(3);
+    expect(useDraftStore.getState().currentGameIndex).toBe(2);
+
+    useDraftStore.getState().undo();
+    expect(useDraftStore.getState().format).toBe('Bo5');
+    expect(useDraftStore.getState().games).toHaveLength(5);
+    expect(useDraftStore.getState().currentGameIndex).toBe(4);
+    expect(useDraftStore.getState().games[4].blueBans[0]).toBe(CHAMPIONS[0].id);
+
+    useDraftStore.getState().redo();
+    expect(useDraftStore.getState().format).toBe('Bo3');
+    expect(useDraftStore.getState().games).toHaveLength(3);
+    expect(useDraftStore.getState().currentGameIndex).toBe(2);
+
+    useDraftStore.getState().setFearlessMode('SOFT');
+    expect(useDraftStore.getState().fearlessMode).toBe('SOFT');
+    useDraftStore.getState().undo();
+    expect(useDraftStore.getState().fearlessMode).toBe('HARD');
+    useDraftStore.getState().redo();
+    expect(useDraftStore.getState().fearlessMode).toBe('SOFT');
+  });
+
+  it('enforces exact 100 KB UTF-8 byte boundary and rejects cross-slot duplicates and prototype keys', () => {
+    const baseJson = useDraftStore.getState().exportSeriesJson();
+    const limit = 100 * 1024;
+    const baseBytes = new TextEncoder().encode(baseJson).length;
+
+    const exactPayload = `${baseJson}${' '.repeat(limit - baseBytes)}`;
+    expect(new TextEncoder().encode(exactPayload).length).toBe(limit);
+    expect(useDraftStore.getState().importSeriesJson(exactPayload).ok).toBe(true);
+
+    const overByOneByte = `${exactPayload} `;
+    expect(new TextEncoder().encode(overByOneByte).length).toBe(limit + 1);
+    expect(useDraftStore.getState().importSeriesJson(overByOneByte).ok).toBe(false);
+
+    const multiByteChar = '\u3042';
+    const multiByteNotes = multiByteChar.repeat(35000);
+    const multiByteObj = JSON.parse(baseJson);
+    multiByteObj.games[0].notes = multiByteNotes;
+    const multiBytePayload = JSON.stringify(multiByteObj);
+    expect(multiBytePayload.length).toBeLessThan(limit);
+    expect(new TextEncoder().encode(multiBytePayload).length).toBeGreaterThan(limit);
+    expect(useDraftStore.getState().importSeriesJson(multiBytePayload).ok).toBe(false);
+
+    useDraftStore.getState().loadDemoBo5Series();
+    const demoJson = useDraftStore.getState().exportSeriesJson();
+
+    const banPickDuplicate = JSON.parse(demoJson);
+    banPickDuplicate.games[0].bluePicks[0] = banPickDuplicate.games[0].blueBans[0];
+    expect(useDraftStore.getState().importSeriesJson(JSON.stringify(banPickDuplicate)).ok).toBe(
+      false
+    );
+
+    const protoKeyPayload = JSON.parse(demoJson);
+    protoKeyPayload.games[0].blueBans[0] = 'toString';
+    expect(useDraftStore.getState().importSeriesJson(JSON.stringify(protoKeyPayload)).ok).toBe(
+      false
+    );
+    expect(useDraftStore.getState().selectChampion('__proto__')).toBe(false);
+    expect(useDraftStore.getState().selectChampion('constructor')).toBe(false);
+  });
 });
